@@ -60,6 +60,24 @@ func makeVirtualDisplay(width: UInt32 = 1920, height: UInt32 = 1080) -> NSObject
     return display
 }
 
+// The agent's own log, to see how it handles our requests.
+let agentLogPath = "/tmp/skip-agent-log.txt"
+FileManager.default.createFile(atPath: agentLogPath, contents: nil)
+let agentLog = Process()
+agentLog.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+agentLog.arguments = ["stream", "--style", "compact", "--level", "debug", "--predicate",
+                      "process == \"WallpaperAgent\" OR subsystem BEGINSWITH \"com.apple.wallpaper\" OR process == \"skip-test\""]
+agentLog.standardOutput = FileHandle(forWritingAtPath: agentLogPath)
+try! agentLog.run()
+func agentLogLines(containing filters: [String] = []) -> String {
+    let text = (try? String(contentsOfFile: agentLogPath, encoding: .utf8)) ?? ""
+    return text.split(separator: "\n")
+        .filter { line in filters.isEmpty || filters.contains { line.localizedCaseInsensitiveContains($0) } }
+        .suffix(80).joined(separator: "\n")
+}
+print("### Wallpaper feature flags")
+print(sh("ls /System/Library/FeatureFlags/Domain/ | grep -i -E 'wallpaper|eyecandy'; for f in /System/Library/FeatureFlags/Domain/*allpaper*.plist; do echo \"--- $f\"; plutil -p \"$f\"; done; defaults read /Library/Preferences/FeatureFlags/Domain/Wallpaper 2>&1 | head"))
+
 // A second display, so we can see whether the other screen is left alone.
 _ = NSApplication.shared
 let virtualDisplay = makeVirtualDisplay()
@@ -77,6 +95,9 @@ let palette: [(String, NSColor)] = [("red", .red), ("green", .green), ("blue", .
 let home = FileManager.default.homeDirectoryForCurrentUser
 let indexURL = home.appendingPathComponent("Library/Application Support/com.apple.wallpaper/Store/Index.plist")
 let screens = NSScreen.screens
+var activeCount: UInt32 = 0
+CGGetActiveDisplayList(0, nil, &activeCount)
+print("active CG displays: \(activeCount)")
 print("screens: \(screens.map { $0.localizedName }), active displays: \(sh("system_profiler SPDisplaysDataType | grep -E 'Resolution|Display Type|Virtual' | head"))")
 let displays: [Display] = screens.enumerated().map { index, screen in
     let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value
@@ -187,6 +208,7 @@ do {
 } catch {
     print("synchronize error: \(error)")
 }
+print("desktop settings as this process sees them: \(manager.desktopWallpaperUserSettings.description.prefix(1500))")
 for d in displays {
     do {
         print("canSkipShuffledContent(on: display \(d.id)) = \(try manager.canSkipShuffledContent(on: d.uuid))")
@@ -204,7 +226,10 @@ do {
 } catch {
     print("skip(display 0) error: \(error)")
 }
-watch("after skipping display 0 (t=0 at skip; restart was \(Int(skip.timeIntervalSince(restart))) s earlier)", seconds: 75, start: skip)
+usleep(2_000_000)
+print("\n### agent log around canSkip/skip")
+print(agentLogLines(containing: ["skip", "entitle", "denied", "reject", "connection", "client", "message", "xpc", "error"]))
+watch("after skipping display 0 (t=0 at skip; restart was \(Int(skip.timeIntervalSince(restart))) s earlier)", seconds: 70, start: skip)
 print("  store:\n    \(storeSummary())")
 
 if displays.count > 1 {
@@ -225,5 +250,8 @@ do {
 }
 watch("after skip(nil) (t=0 at skip)", seconds: 8, start: skipAll)
 print("  store:\n    \(storeSummary())")
+print("\n### last agent log lines")
+print(agentLogLines())
+agentLog.terminate()
 withExtendedLifetime(virtualDisplay) {}
 print("\nDONE")

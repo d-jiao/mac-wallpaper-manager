@@ -4,7 +4,13 @@
 import Foundation
 import Swift
 
+public enum WallpaperUserSettings {
+  case _opaque(Swift.Int)
+  public var description: Swift.String { get }
+}
+
 public final class WallpaperSettingsManager {
+  public var desktopWallpaperUserSettings: Wallpaper.WallpaperUserSettings { get }
   public static var shared: Wallpaper.WallpaperSettingsManager { get }
   public func synchronize() async throws
   public func canSkipShuffledContent(on: Foundation.UUID) throws -> Swift.Bool
