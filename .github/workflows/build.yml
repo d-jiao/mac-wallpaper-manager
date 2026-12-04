@@ -58,17 +58,3 @@ jobs:
         with:
           name: WallpaperManager
           path: build/WallpaperManager.zip
-
-  # Temporary: where does the time go after Next Picture on All Screens?
-  explore:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: Time each way of picking new pictures, with two displays
-        run: |
-          xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
-          xcrun swiftc scripts/ci/next-timing.swift -o /tmp/next-timing
-          /tmp/virtual-display > /tmp/vd.log 2>&1 &
-          sleep 4; cat /tmp/vd.log
-          /tmp/next-timing
