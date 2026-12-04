@@ -71,4 +71,7 @@ jobs:
           ls -la "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework" "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A" || true
           grep -c 'skipShuffledContent' "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A/Wallpaper.tbd" || true
           xcrun swiftc -I scripts/ci/stub -F "$SDK/System/Library/PrivateFrameworks" -framework Wallpaper scripts/ci/skip-test.swift -o /tmp/skip-test
-          /tmp/skip-test
+      - name: Enable the skip feature flag
+        run: ./scripts/ci/find-feature-flags.sh
+      - name: Skip test with the feature flag
+        run: /tmp/skip-test
