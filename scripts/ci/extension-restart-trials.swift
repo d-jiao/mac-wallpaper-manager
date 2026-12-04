@@ -174,6 +174,10 @@ func setUp(_ label: String, folders: [URL]) -> Date {
 // Separate folders.
 let separate = [makeFolder("Trial0", colors: Array(palette[0..<4])), makeFolder("Trial1", colors: Array(palette[4..<8]))]
 _ = setUp("separate folders", folders: separate)
+if CommandLine.arguments.contains("--setup-only") {
+    agentLog.terminate()
+    exit(0)
+}
 trial("S1", trashOn: 0, folders: separate)
 trial("S2", trashOn: 1, folders: separate)
 trial("S3", trashOn: nil, folders: separate)
@@ -191,8 +195,6 @@ trial("T4", trashOn: 0, folders: [shared, shared])
 // When does the next one-minute change come after the last restart?
 watch("after T4: waiting for the next scheduled change (t=0 at T4's restart + 8 s)", seconds: 75)
 
-print("\n### where the image extension keeps its state")
-print(sh("ls -d ~/Library/Containers/*allpaper* ~/Library/Group\\ Containers/*allpaper* 2>&1; for d in ~/Library/Containers/*allpaper*/Data ~/Library/Group\\ Containers/*allpaper*; do find \"$d\" -type f -mmin -10 2>&1 | head -20; done; find ~/Library/Application\\ Support/com.apple.wallpaper -maxdepth 3 2>&1 | head -30"))
 print(agentLogLines(containing: ["restore", "persist", "cached image", "shuffle order"]).split(separator: "\n").filter { !$0.contains("Unable to persist") }.suffix(12).joined(separator: "\n"))
 agentLog.terminate()
 

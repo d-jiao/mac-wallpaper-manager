@@ -65,10 +65,28 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Trash and restart the image extension, repeated, with two displays
+      - name: Trace where the image extension saves its shuffle order
         run: |
+          set +e +o pipefail
           xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
-          xcrun swiftc scripts/ci/extension-restart-trials.swift -o /tmp/extension-restart-trials
+          xcrun swiftc scripts/ci/extension-restart-trials.swift -o /tmp/trials
           /tmp/virtual-display > /tmp/vd.log 2>&1 &
           sleep 4; cat /tmp/vd.log
-          /tmp/extension-restart-trials
+          /tmp/trials --setup-only
+          sudo fs_usage -w -f filesys > /tmp/fs.txt 2>&1 &
+          sleep 3
+          pkill -f WallpaperImageExtension.appex
+          sleep 70
+          sudo pkill -INT fs_usage; sleep 2
+          echo "### file calls by the image extension (count, call, path)"
+          grep -a -i 'WallpaperImag' /tmp/fs.txt | grep -a -v -E ' /System/| /usr/(lib|share)| /Library/(Apple|Preferences)|dyld|\.dylib' \
+            | awk '{call=$2; path=""; for(i=3;i<=NF;i++) if ($i ~ /^\//) {path=$i; break}; print call, path}' | sort | uniq -c | sort -rn | head -60
+          echo "### failed file calls by the image extension"
+          grep -a -i 'WallpaperImag' /tmp/fs.txt | grep -a -E '\[ *[0-9]+\]' | cut -c1-220 | sort -u -k2 | head -40
+          echo "### preferences and other processes touching wallpaper files"
+          grep -a -i -E 'wallpaper' /tmp/fs.txt | grep -a -v -i 'WallpaperImag' | grep -a -v -E ' /System/|dyld|\.dylib' \
+            | awk '{call=$2; path=""; for(i=3;i<=NF;i++) if ($i ~ /^\//) {path=$i; break}; print call, path, $NF}' | sed 's/\.[0-9]*$//' | sort | uniq -c | sort -rn | head -40
+          echo "### containers"
+          ls -d ~/Library/Containers/*allpaper* ~/Library/Containers/*Wallpaper* 2>/dev/null | sort -u
+          for d in ~/Library/Containers/*allpaper*/Data/Library ~/Library/Containers/*Wallpaper*/Data/Library; do [ -d "$d" ] && sudo find "$d" -maxdepth 4 2>&1 | head -30; done
+          ls -la ~/Library/Application\ Support/com.apple.wallpaper/ ~/Library/Application\ Support/com.apple.wallpaper/* 2>&1 | head -40
