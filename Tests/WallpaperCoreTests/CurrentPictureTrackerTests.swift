@@ -123,38 +123,6 @@ final class CurrentPictureTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.update(openFiles: [], folders: folders, fileExists: { _ in false }), [:], "trashed")
     }
 
-    /// After Move to Trash, macOS reloads its pictures: the trashed display gets a new one, and the other
-    /// display (same folder) reopens the picture it already showed, possibly before the new one appears.
-    func testOtherDisplayKeepsItsPictureWhenPicturesAreReloaded() {
-        var tracker = CurrentPictureTracker()
-        let a = "/Users/me/Pictures/Landscapes/a.jpg"
-        let b = "/Users/me/Pictures/Landscapes/b.jpg"
-        let c = "/Users/me/Pictures/Landscapes/c.jpg"
-        let folders = ["A": [landscapes], "B": [landscapes]]
-        let exists: (String) -> Bool = { $0 != a }
-        XCTAssertEqual(tracker.update(openFiles: [a, b], folders: folders, fileExists: exists), ["A": a, "B": b])
-        // a.jpg is trashed and macOS's wallpaper process restarts.
-        XCTAssertEqual(tracker.update(openFiles: [], folders: folders, fileExists: exists), ["B": b])
-        XCTAssertEqual(tracker.update(openFiles: [b], folders: folders, fileExists: exists), ["B": b], "A doesn't take B's picture")
-        XCTAssertEqual(tracker.update(openFiles: [b, c], folders: folders, fileExists: exists), ["A": c, "B": b])
-        XCTAssertEqual(tracker.update(openFiles: [b, c], folders: folders, fileExists: exists), ["A": c, "B": b])
-    }
-
-    /// Same, with the new picture opened together with the other one, and the display that lost its
-    /// picture sorting last.
-    func testDisplayThatLostItsPictureTakesTheNewOne() {
-        var tracker = CurrentPictureTracker()
-        let a = "/Users/me/Pictures/Landscapes/a.jpg"
-        let b = "/Users/me/Pictures/Landscapes/b.jpg"
-        let c = "/Users/me/Pictures/Landscapes/c.jpg"
-        let folders = ["A": [landscapes], "Z": [landscapes]]
-        let exists: (String) -> Bool = { $0 != a }
-        XCTAssertEqual(tracker.update(openFiles: [b, a], folders: folders, fileExists: exists), ["A": b, "Z": a])
-        // The picture on Z (a.jpg) is trashed and pictures reload.
-        _ = tracker.update(openFiles: [], folders: folders, fileExists: exists)
-        XCTAssertEqual(tracker.update(openFiles: [b, c], folders: folders, fileExists: exists), ["A": b, "Z": c])
-    }
-
     func testParsesLsofFieldOutput() {
         let output = "p430\nftxt\nn/Users/me/Pictures/Landscapes/hills.jpg\nftxt\nn/System/Library/x.png\np2113\n"
         XCTAssertEqual(

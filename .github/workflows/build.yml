@@ -48,15 +48,6 @@ jobs:
           "$APP" --status | tee status-next.txt
           grep -q "Current picture: $DIR/" status-next.txt
 
-          echo "--- after Move to Trash (trash the picture, restart the image extension)"
-          TRASHED=$(sed -n "s#^  Current picture: \($DIR/.*\)#\1#p" status-next.txt | head -1)
-          mv "$TRASHED" ~/.Trash/
-          pkill -f WallpaperImageExtension.appex
-          sleep 5
-          "$APP" --status | tee status-trash.txt
-          grep -q "Current picture: $DIR/" status-trash.txt
-          ! grep -q "Current picture: $TRASHED$" status-trash.txt
-
           echo "--- CPU cost of one open-files check"
           for i in 1 2 3; do /usr/bin/time -p lsof -n -P -w -F n -c WallpaperImage > /dev/null; done
 

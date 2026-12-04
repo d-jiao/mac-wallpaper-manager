@@ -9,8 +9,6 @@ import Foundation
 /// - When macOS switches pictures, the previous file stays open for a few seconds next to the new one.
 ///   Within a display's folder the tracker prefers a file that just appeared, then the file it picked
 ///   last time, then the order the files were listed in.
-/// - A display whose previous picture is no longer open (trashed, or macOS reloading its pictures)
-///   doesn't take a picture another display is still showing.
 public struct CurrentPictureTracker {
     private var previouslyOpen: Set<String> = []
     private var lastPick: [String: String] = [:]
@@ -70,22 +68,13 @@ public struct CurrentPictureTracker {
             if !fallback.isEmpty { candidates[display] = fallback }
         }
 
-        // Displays whose previous picture is no longer open (it was trashed, or macOS reopened its files)
-        // choose first, and they leave alone the pictures other displays are still showing. Otherwise a
-        // display sharing a folder could take the new file meant for the display that changed.
-        let sortedDisplays = folders.keys.sorted()
-        let keeping = Set(sortedDisplays.filter { display in
-            lastPick[display].map { candidates[display, default: []].contains($0) } ?? false
-        })
-        let heldByOthers = Set(keeping.compactMap { lastPick[$0] })
         var picks: [String: String] = [:]
         var taken = Set<String>()
-        for display in sortedDisplays.filter({ !keeping.contains($0) }) + sortedDisplays.filter(keeping.contains) {
+        for display in folders.keys.sorted() {
             guard let list = candidates[display], !list.isEmpty else { continue }
             let fresh = list.filter { !previouslyOpen.contains($0) }
             let previous = lastPick[display].map { list.contains($0) ? [$0] : [] } ?? []
-            let available = keeping.contains(display) ? list : list.filter { !heldByOthers.contains($0) }
-            if let pick = (fresh + previous + available).first(where: { !taken.contains($0) }) {
+            if let pick = (fresh + previous + list).first(where: { !taken.contains($0) }) {
                 picks[display] = pick
                 taken.insert(pick)
             }

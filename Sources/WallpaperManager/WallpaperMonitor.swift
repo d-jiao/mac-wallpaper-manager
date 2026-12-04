@@ -1,10 +1,5 @@
 import AppKit
-import os
 import WallpaperCore
-
-/// Detected changes go to the unified log, for troubleshooting:
-/// `log stream --predicate 'subsystem == "io.github.d-jiao.WallpaperManager"'`
-let logger = Logger(subsystem: "io.github.d-jiao.WallpaperManager", category: "wallpaper")
 
 /// Watches what macOS's own wallpaper shuffle is showing on each display and performs the file actions.
 ///
@@ -85,15 +80,9 @@ final class WallpaperMonitor {
 
     // MARK: - Actions
 
-    /// Moves a display's current picture to the Trash, then has macOS reload its pictures so that
-    /// display shows its next one right away.
-    ///
-    /// macOS's image extension (WallpaperImageExtension) keeps each display's shuffle and the pictures
-    /// it has loaded, so it would keep showing the trashed picture until that display's next change.
-    /// Restarting it (macOS starts it again within a second) makes the display whose picture is gone
-    /// load a new one. Other displays may get a new picture too (they did in tests on macOS 26), and
-    /// every display's countdown starts over. All System Settings options stay as they are.
-    /// (macOS has no way to advance one display on its own without resetting its interval to 30 minutes.)
+    /// Moves a display's current picture to the Trash. Nothing else changes: macOS keeps showing the
+    /// picture until that display's next scheduled change, and other displays aren't touched.
+    /// (macOS can't advance one display on its own without resetting its interval to 30 minutes.)
     func trashCurrent(on screenID: String) {
         guard let url = screen(screenID)?.current else {
             NSSound.beep()
@@ -108,18 +97,8 @@ final class WallpaperMonitor {
             return
         }
         trashedOnScreen[screenID] = url.lastPathComponent
-        restartImageExtension()
-        loadingUntil = Date().addingTimeInterval(8)
         onChange?()
-        watchFast(for: 15)
-    }
-
-    private func restartImageExtension() {
-        do {
-            _ = try Process.run(URL(fileURLWithPath: "/usr/bin/pkill"), arguments: ["-f", "WallpaperImageExtension.appex"])
-        } catch {
-            logger.error("Couldn’t restart the wallpaper image extension: \(error.localizedDescription, privacy: .public)")
-        }
+        refresh()
     }
 
     /// Makes macOS pick new pictures now by restarting its wallpaper agent (launchd starts it again
@@ -228,9 +207,6 @@ final class WallpaperMonitor {
         let trashChanged = stillWaiting.count != trashedOnScreen.count
         trashedOnScreen = stillWaiting
         if changed || trashChanged {
-            for screen in newScreens {
-                logger.notice("\(screen.name, privacy: .public): \(screen.current?.path ?? "no picture", privacy: .public)")
-            }
             // Other screens often follow within seconds, and lingering files settle; keep watching.
             fastUntil = max(fastUntil, Date().addingTimeInterval(10))
             onChange?()

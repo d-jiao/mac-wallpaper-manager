@@ -3,7 +3,7 @@
 A small macOS menu bar app that works alongside the wallpaper shuffle in **System Settings ›
 Wallpaper**. It finds out which picture macOS is showing on each of your screens, so you can:
 
-- **Move to Trash**: get rid of a picture you don't like; that screen shows a new picture right away
+- **Move to Trash**: get rid of a picture you don't like (only that screen's file; nothing else changes)
 - **Show in Finder**: jump to the file so you can rotate, edit, rename, or move it
 - **Next Picture**: skip ahead without waiting for the timer
 - **Put Back**: undo the last Move to Trash
@@ -47,7 +47,7 @@ relies on two undocumented details, both observed on macOS 26:
   while the menu is open or right after a picture changed (each check takes about 10 ms of CPU;
   checks pause while the displays sleep). macOS opens the new file the moment the picture starts
   changing, so the menu keeps up within about a second. After Next or Move to Trash, macOS needs
-  one or two more seconds to load the new pictures. Each file is matched to the screen whose
+  about one more second to load the new pictures. Each file is matched to the screen whose
   current folder contains it, so two screens never show the same file in the menu.
 
 **Next Picture changes all screens at once.** It works by restarting macOS's wallpaper agent
@@ -55,18 +55,15 @@ relies on two undocumented details, both observed on macOS 26:
 all your System Settings options. The screens may flash briefly. macOS offers no way to advance
 just one screen without resetting that screen's shuffle settings.
 
-**Move to Trash shows that screen's next picture within a couple of seconds, but your other
-screens may change too, and every countdown starts over.** After moving the file to the Trash,
-the app restarts macOS's wallpaper image extension (`WallpaperImageExtension`), the process that
-runs each screen's shuffle and its countdown. macOS starts it again right away, and the screen
-whose picture is gone loads a new one. In tests on macOS 26, the other screens usually got a new
-picture as well. Either way, every screen's countdown starts over at that moment. Your System
-Settings options stay as they are.
+**Move to Trash only deletes the file.** Your other screen isn't touched, and every screen keeps
+its own countdown. The deleted picture stays on its screen until macOS's next scheduled change
+for that screen (within a minute if it changes every minute). To replace it right away, use
+**Next Picture on All Screens**. As above, that gives every screen a new picture.
 
-Tested on macOS 26: there's no way to advance one screen and leave the others' countdowns running.
-macOS's own "skip to the next picture" request is only accepted from Apple's apps. Changing one
-screen's folder through the official API resets that screen's interval to 30 minutes, and edits
-to Index.plist only take effect when the wallpaper agent restarts, which changes every screen.
+Tested on macOS 26: changing one screen's folder through the official API resets that screen's
+interval to 30 minutes, and edits to Index.plist only take effect when the wallpaper agent
+restarts (which changes every screen). So there's no way to give one screen a new picture early
+without affecting the others or its settings.
 
 Because these details aren't documented, a future macOS update could change them.
 
@@ -80,12 +77,6 @@ If a screen shows the wrong picture, or "Finding the current picture…" for a l
 
 It prints each display's folder, the picture the app detects, the wallpaper settings entries it
 found, and the picture files macOS has open. Include that output when you report a problem.
-
-To see each change the app detects as it happens, with timestamps:
-
-```bash
-log stream --predicate 'subsystem == "io.github.d-jiao.WallpaperManager"'
-```
 
 ## Requirements
 

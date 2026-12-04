@@ -54,9 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !thumbnailsLoading.contains(path) else { return nil }
         thumbnailsLoading.insert(path)
         DispatchQueue.global(qos: .userInitiated).async {
-            let started = Date()
             let image = Thumbnail.make(for: url)
-            logger.notice("Preview of \(url.lastPathComponent, privacy: .public) took \(Int(Date().timeIntervalSince(started) * 1000)) ms")
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.thumbnailsLoading.remove(path)
@@ -133,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(preview)
         } else if let trashed = monitor.trashedOnScreen[screen.id] {
             menu.addItem(infoItem("Moved “\(trashed)” to the Trash"))
-            menu.addItem(infoItem(monitor.isLoadingNewPictures ? "Loading the next picture…" : "It stays on screen until macOS’s next change"))
+            menu.addItem(infoItem("It stays on screen until macOS’s next change"))
         } else if folder != nil {
             menu.addItem(infoItem(monitor.isLoadingNewPictures ? "Loading the new picture…" : "Finding the current picture…"))
         } else {
@@ -141,9 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if screen.isRotatingFolder {
-            let trash = actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil)
-            trash.toolTip = "Shows a new picture on this screen right away. Other screens may change too, and every screen’s countdown starts over."
-            menu.addItem(trash)
+            menu.addItem(actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil))
         }
         if screen.current != nil || folder != nil {
             let title = screen.current != nil ? "Show in Finder" : "Show Folder in Finder"
