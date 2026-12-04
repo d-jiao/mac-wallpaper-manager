@@ -111,18 +111,32 @@ func trial(_ name: String, command: String, cold: Bool) {
     var settledAt = [Double?](repeating: nil, count: displays.count)
     var last = before
     var timeline: [String] = []
-    while Date().timeIntervalSince(wallStart) < 15 {
-        let t = Date().timeIntervalSince(wallStart)
-        if agentAt == nil, case let p = pid("WallpaperAgent[.]app/Contents/MacOS/WallpaperAgent"), !p.isEmpty, p != agentBefore { agentAt = t }
-        if extensionAt == nil, case let p = pid("WallpaperImageExtension[.]appex"), !p.isEmpty, p != extensionBefore { extensionAt = t }
-        if fileAt == nil, extensionAt != nil, openPhotos() > 0 { fileAt = t }
-        let now = displays.map(fingerprint)
-        for i in displays.indices where now[i] != last[i] {
-            timeline.append(String(format: "%.2fs screen%d=%@", t, i, now[i] == "black" ? "black" : now[i] == before[i] ? "same as before" : "new picture"))
-            if changedAt[i] == nil { changedAt[i] = t }
-            if now[i] != before[i] && now[i] != "black" { settledAt[i] = t }
+    /// Runs one check and notes it when it takes long; returns the result and the time it finished.
+    func timed<T>(_ label: String, _ body: () -> T) -> (T, Double) {
+        let started = Date()
+        let result = body()
+        let finished = Date().timeIntervalSince(wallStart)
+        if Date().timeIntervalSince(started) > 0.4 {
+            timeline.append(String(format: "%.2fs %@ took %.2fs", finished, label, Date().timeIntervalSince(started)))
         }
-        last = now
+        return (result, finished)
+    }
+    while Date().timeIntervalSince(wallStart) < 15 {
+        if agentAt == nil, case let (p, t) = timed("pgrep agent", { pid("WallpaperAgent[.]app/Contents/MacOS/WallpaperAgent") }), !p.isEmpty, p != agentBefore {
+            agentAt = t
+        }
+        if extensionAt == nil, case let (p, t) = timed("pgrep extension", { pid("WallpaperImageExtension[.]appex") }), !p.isEmpty, p != extensionBefore {
+            extensionAt = t
+        }
+        if fileAt == nil, extensionAt != nil, case let (n, t) = timed("lsof", { openPhotos() }), n > 0 { fileAt = t }
+        for i in displays.indices {
+            let (now, t) = timed("screenshot of screen\(i)", { fingerprint(displays[i]) })
+            guard now != last[i] else { continue }
+            timeline.append(String(format: "%.2fs screen%d=%@", t, i, now == "black" ? "black" : now == before[i] ? "same as before" : now == "?" ? "no screenshot" : "new picture"))
+            if changedAt[i] == nil { changedAt[i] = t }
+            if now != before[i] && now != "black" && now != "?" { settledAt[i] = t }
+            last[i] = now
+        }
     }
     func f(_ x: Double?) -> String { x.map { String(format: "%.2fs", $0) } ?? "-" }
     print("  " + timeline.joined(separator: "\n  "))
