@@ -1,0 +1,13 @@
+// swift-interface-format-version: 1.0
+// swift-module-flags: -enable-library-evolution -module-name Wallpaper
+// The few declarations of macOS's private Wallpaper framework that the Skip Wallpaper control uses.
+import Foundation
+import Swift
+
+public final class WallpaperSettingsManager {
+  public static var shared: Wallpaper.WallpaperSettingsManager { get }
+  public func synchronize() async throws
+  public func canSkipShuffledContent(on: Foundation.UUID) throws -> Swift.Bool
+  public func skipShuffledContent(displayUUID: Foundation.UUID?) async throws
+  deinit
+}

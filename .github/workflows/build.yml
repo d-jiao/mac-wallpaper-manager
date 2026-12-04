@@ -51,10 +51,6 @@ jobs:
           echo "--- CPU cost of one open-files check"
           for i in 1 2 3; do /usr/bin/time -p lsof -n -P -w -F n -c WallpaperImage > /dev/null; done
 
-      # Temporary: how long after a change does the running app notice it?
-      - name: Measure app latency
-        run: swift scripts/ci/measure-app-latency.swift "build/Wallpaper Manager.app"
-
       - name: Zip app
         run: ditto -c -k --keepParent "build/Wallpaper Manager.app" build/WallpaperManager.zip
 
@@ -69,5 +65,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Wallpaper settings API signatures
-        run: ./scripts/ci/dump-wallpaper-symbols.sh
+      - name: Skip one display through macOS's wallpaper settings API
+        run: |
+          SDK="$(xcrun --show-sdk-path)"
+          ls -la "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework" "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A" || true
+          grep -c 'skipShuffledContent' "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A/Wallpaper.tbd" || true
+          xcrun swiftc -I scripts/ci/stub -F "$SDK/System/Library/PrivateFrameworks" -framework Wallpaper scripts/ci/skip-test.swift -o /tmp/skip-test
+          /tmp/skip-test
