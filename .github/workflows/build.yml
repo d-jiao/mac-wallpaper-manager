@@ -69,5 +69,5 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Single-display exploration
-        run: swift scripts/ci/explore-single-display.swift
+      - name: Wallpaper settings API signatures
+        run: ./scripts/ci/dump-wallpaper-symbols.sh
