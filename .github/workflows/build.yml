@@ -61,6 +61,7 @@ jobs:
 
   # Temporary: can one display be advanced on its own?
   explore:
+    if: false
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -75,3 +76,12 @@ jobs:
         run: ./scripts/ci/find-feature-flags.sh
       - name: Skip test with the feature flag
         run: /tmp/skip-test
+
+  # Temporary: can System Events re-select one desktop's folder and keep its interval?
+  sysevents:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: System Events experiment
+        run: swift scripts/ci/system-events-test.swift
