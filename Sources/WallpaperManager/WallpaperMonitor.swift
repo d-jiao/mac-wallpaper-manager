@@ -91,8 +91,8 @@ final class WallpaperMonitor {
     /// macOS's image extension (WallpaperImageExtension) keeps each display's shuffle and the pictures
     /// it has loaded, so it would keep showing the trashed picture until that display's next change.
     /// Restarting it (macOS starts it again within a second) makes the display whose picture is gone
-    /// load a new one. Other displays reload the picture they already show; their countdowns start
-    /// over, as the display's own does. All System Settings options stay as they are.
+    /// load a new one. Other displays may get a new picture too (they did in tests on macOS 26), and
+    /// every display's countdown starts over. All System Settings options stay as they are.
     /// (macOS has no way to advance one display on its own without resetting its interval to 30 minutes.)
     func trashCurrent(on screenID: String) {
         guard let url = screen(screenID)?.current else {

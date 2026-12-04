@@ -141,7 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if screen.isRotatingFolder {
-            menu.addItem(actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil))
+            let trash = actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil)
+            trash.toolTip = "Shows a new picture on this screen right away. Other screens may change too, and every screen’s countdown starts over."
+            menu.addItem(trash)
         }
         if screen.current != nil || folder != nil {
             let title = screen.current != nil ? "Show in Finder" : "Show Folder in Finder"

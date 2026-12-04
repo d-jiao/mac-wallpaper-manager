@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -48,6 +48,15 @@ jobs:
           "$APP" --status | tee status-next.txt
           grep -q "Current picture: $DIR/" status-next.txt
 
+          echo "--- after Move to Trash (trash the picture, restart the image extension)"
+          TRASHED=$(sed -n "s#^  Current picture: \($DIR/.*\)#\1#p" status-next.txt | head -1)
+          mv "$TRASHED" ~/.Trash/
+          pkill -f WallpaperImageExtension.appex
+          sleep 5
+          "$APP" --status | tee status-trash.txt
+          grep -q "Current picture: $DIR/" status-trash.txt
+          ! grep -q "Current picture: $TRASHED$" status-trash.txt
+
           echo "--- CPU cost of one open-files check"
           for i in 1 2 3; do /usr/bin/time -p lsof -n -P -w -F n -c WallpaperImage > /dev/null; done
 
@@ -58,35 +67,3 @@ jobs:
         with:
           name: WallpaperManager
           path: build/WallpaperManager.zip
-
-  # Temporary: can one display be advanced on its own?
-  explore:
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Trace where the image extension saves its shuffle order
-        run: |
-          set +e +o pipefail
-          xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
-          xcrun swiftc scripts/ci/extension-restart-trials.swift -o /tmp/trials
-          /tmp/virtual-display > /tmp/vd.log 2>&1 &
-          sleep 4; cat /tmp/vd.log
-          /tmp/trials --setup-only
-          sudo fs_usage -w -f filesys > /tmp/fs.txt 2>&1 &
-          sleep 3
-          pkill -f WallpaperImageExtension.appex
-          sleep 70
-          sudo pkill -INT fs_usage; sleep 2
-          echo "### file calls by the image extension (count, call, path)"
-          grep -a -i 'WallpaperImag' /tmp/fs.txt | grep -a -v -E ' /System/| /usr/(lib|share)| /Library/(Apple|Preferences)|dyld|\.dylib' \
-            | awk '{call=$2; path=""; for(i=3;i<=NF;i++) if ($i ~ /^\//) {path=$i; break}; print call, path}' | sort | uniq -c | sort -rn | head -60
-          echo "### failed file calls by the image extension"
-          grep -a -i 'WallpaperImag' /tmp/fs.txt | grep -a -E '\[ *[0-9]+\]' | cut -c1-220 | sort -u -k2 | head -40
-          echo "### preferences and other processes touching wallpaper files"
-          grep -a -i -E 'wallpaper' /tmp/fs.txt | grep -a -v -i 'WallpaperImag' | grep -a -v -E ' /System/|dyld|\.dylib' \
-            | awk '{call=$2; path=""; for(i=3;i<=NF;i++) if ($i ~ /^\//) {path=$i; break}; print call, path, $NF}' | sed 's/\.[0-9]*$//' | sort | uniq -c | sort -rn | head -40
-          echo "### containers"
-          ls -d ~/Library/Containers/*allpaper* ~/Library/Containers/*Wallpaper* 2>/dev/null | sort -u
-          for d in ~/Library/Containers/*allpaper*/Data/Library ~/Library/Containers/*Wallpaper*/Data/Library; do [ -d "$d" ] && sudo find "$d" -maxdepth 4 2>&1 | head -30; done
-          ls -la ~/Library/Application\ Support/com.apple.wallpaper/ ~/Library/Application\ Support/com.apple.wallpaper/* 2>&1 | head -40
