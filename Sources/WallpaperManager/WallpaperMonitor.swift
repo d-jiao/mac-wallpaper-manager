@@ -85,9 +85,15 @@ final class WallpaperMonitor {
 
     // MARK: - Actions
 
-    /// Moves a display's current picture to the Trash. Nothing else changes: macOS keeps showing the
-    /// picture until that display's next scheduled change, and other displays aren't touched.
-    /// (macOS can't advance one display on its own without resetting its interval to 30 minutes.)
+    /// Moves a display's current picture to the Trash, then has macOS reload its pictures so that
+    /// display shows its next one right away.
+    ///
+    /// macOS's image extension (WallpaperImageExtension) keeps each display's shuffle and the pictures
+    /// it has loaded, so it would keep showing the trashed picture until that display's next change.
+    /// Restarting it (macOS starts it again within a second) makes the display whose picture is gone
+    /// load a new one. Other displays reload the picture they already show; their countdowns start
+    /// over, as the display's own does. All System Settings options stay as they are.
+    /// (macOS has no way to advance one display on its own without resetting its interval to 30 minutes.)
     func trashCurrent(on screenID: String) {
         guard let url = screen(screenID)?.current else {
             NSSound.beep()
@@ -102,8 +108,18 @@ final class WallpaperMonitor {
             return
         }
         trashedOnScreen[screenID] = url.lastPathComponent
+        restartImageExtension()
+        loadingUntil = Date().addingTimeInterval(8)
         onChange?()
-        refresh()
+        watchFast(for: 15)
+    }
+
+    private func restartImageExtension() {
+        do {
+            _ = try Process.run(URL(fileURLWithPath: "/usr/bin/pkill"), arguments: ["-f", "WallpaperImageExtension.appex"])
+        } catch {
+            logger.error("Couldn’t restart the wallpaper image extension: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Makes macOS pick new pictures now by restarting its wallpaper agent (launchd starts it again

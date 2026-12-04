@@ -65,10 +65,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Restart only the image extension, with two displays
+      - name: Trash and restart the image extension, repeated, with two displays
         run: |
           xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
-          xcrun swiftc scripts/ci/extension-restart-test.swift -o /tmp/extension-restart-test
+          xcrun swiftc scripts/ci/extension-restart-trials.swift -o /tmp/extension-restart-trials
           /tmp/virtual-display > /tmp/vd.log 2>&1 &
           sleep 4; cat /tmp/vd.log
-          /tmp/extension-restart-test
+          /tmp/extension-restart-trials
