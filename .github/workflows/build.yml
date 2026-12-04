@@ -61,27 +61,38 @@ jobs:
 
   # Temporary: can one display be advanced on its own?
   explore:
-    if: false
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Skip one display through macOS's wallpaper settings API
+      - name: Build the skip test and a virtual second display
         run: |
           SDK="$(xcrun --show-sdk-path)"
-          ls -la "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework" "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A" || true
-          grep -c 'skipShuffledContent' "$SDK/System/Library/PrivateFrameworks/Wallpaper.framework/Versions/A/Wallpaper.tbd" || true
           xcrun swiftc -I scripts/ci/stub -F "$SDK/System/Library/PrivateFrameworks" -framework Wallpaper scripts/ci/skip-test.swift -o /tmp/skip-test
-      - name: Enable the skip feature flag
-        run: ./scripts/ci/find-feature-flags.sh
-      - name: Skip test with the feature flag
-        run: /tmp/skip-test
-
-  # Temporary: can System Events re-select one desktop's folder and keep its interval?
-  sysevents:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - name: System Events experiment
-        run: swift scripts/ci/system-events-test.swift
+          xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
+      - name: Where is the wallpaper entitlement checked?
+        run: |
+          A=/System/Library/CoreServices/WallpaperAgent.app/Contents/MacOS/WallpaperAgent
+          strings -a "$A" | grep -n -i -E 'entitle|com\.apple\.private' | head -20
+          for f in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e*; do
+            [[ "$f" == *.map || "$f" == *.atlas ]] && continue
+            n=$(LC_ALL=C grep -a -c 'com.apple.private.wallpaper' "$f" || true)
+            [[ "$n" != 0 ]] && echo "$f: $n" && LC_ALL=C grep -a -o -E '[[:print:]]{0,80}com\.apple\.private\.wallpaper[[:print:]]{0,80}' "$f" | sort -u | head -10
+          done
+          true
+      - name: Skip test, two displays, no entitlement
+        run: |
+          /tmp/virtual-display > /tmp/vd.log 2>&1 &
+          sleep 4; cat /tmp/vd.log
+          /tmp/skip-test
+      - name: Skip test, signed with com.apple.private.wallpaper
+        run: |
+          cat > /tmp/ent.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>com.apple.private.wallpaper</key><true/></dict></plist>
+          PLIST
+          codesign -f -s - --entitlements /tmp/ent.plist /tmp/skip-test
+          codesign -d --entitlements - /tmp/skip-test
+          /tmp/skip-test; echo "exit=$?"
+          log show --last 3m --predicate 'sender == "AppleMobileFileIntegrity" OR process == "amfid"' --style compact 2>/dev/null | grep -i skip-test | tail -5

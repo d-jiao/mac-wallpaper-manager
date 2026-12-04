@@ -21,45 +21,6 @@ func sh(_ command: String) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
-func makeVirtualDisplay(width: UInt32 = 1920, height: UInt32 = 1080) -> NSObject? {
-    guard let descriptorClass = NSClassFromString("CGVirtualDisplayDescriptor") as? NSObject.Type,
-          let displayClass = NSClassFromString("CGVirtualDisplay") as? NSObject.Type,
-          let settingsClass = NSClassFromString("CGVirtualDisplaySettings") as? NSObject.Type,
-          let modeClass = NSClassFromString("CGVirtualDisplayMode") as? NSObject.Type
-    else { print("virtual display: classes missing"); return nil }
-
-    let descriptor = descriptorClass.init()
-    descriptor.setValue("CI Second Display", forKey: "name")
-    descriptor.setValue(width, forKey: "maxPixelsWide")
-    descriptor.setValue(height, forKey: "maxPixelsHigh")
-    descriptor.setValue(NSValue(size: NSSize(width: 600, height: 340)), forKey: "sizeInMillimeters")
-    descriptor.setValue(0x1234, forKey: "productID")
-    descriptor.setValue(0x5678, forKey: "vendorID")
-    descriptor.setValue(1, forKey: "serialNum")
-    descriptor.setValue(DispatchQueue.main, forKey: "queue")
-
-    func alloc(_ cls: AnyClass) -> AnyObject {
-        (cls as AnyObject).perform(NSSelectorFromString("alloc"))!.takeUnretainedValue()
-    }
-    typealias InitWithObject = @convention(c) (AnyObject, Selector, AnyObject) -> AnyObject?
-    let initDisplay = NSSelectorFromString("initWithDescriptor:")
-    guard let display = unsafeBitCast(displayClass.instanceMethod(for: initDisplay), to: InitWithObject.self)(alloc(displayClass), initDisplay, descriptor) as? NSObject
-    else { print("virtual display: init failed"); return nil }
-
-    typealias InitMode = @convention(c) (AnyObject, Selector, UInt32, UInt32, Double) -> AnyObject
-    let initMode = NSSelectorFromString("initWithWidth:height:refreshRate:")
-    let mode = unsafeBitCast(modeClass.instanceMethod(for: initMode), to: InitMode.self)(alloc(modeClass), initMode, width, height, 60)
-
-    let settings = settingsClass.init()
-    settings.setValue(0, forKey: "hiDPI")
-    settings.setValue([mode], forKey: "modes")
-    typealias Apply = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
-    let apply = NSSelectorFromString("applySettings:")
-    let ok = unsafeBitCast(displayClass.instanceMethod(for: apply), to: Apply.self)(display, apply, settings)
-    print("virtual display: id \(display.value(forKey: "displayID") ?? "?"), applied \(ok)")
-    return display
-}
-
 // The agent's own log, to see how it handles our requests.
 let agentLogPath = "/tmp/skip-agent-log.txt"
 FileManager.default.createFile(atPath: agentLogPath, contents: nil)
@@ -78,10 +39,9 @@ func agentLogLines(containing filters: [String] = []) -> String {
 print("### Wallpaper feature flags")
 print(sh("ls /System/Library/FeatureFlags/Domain/ | grep -i -E 'wallpaper|eyecandy'; for f in /System/Library/FeatureFlags/Domain/*allpaper*.plist; do echo \"--- $f\"; plutil -p \"$f\"; done; defaults read /Library/Preferences/FeatureFlags/Domain/Wallpaper 2>&1 | head"))
 
-// A second display, so we can see whether the other screen is left alone.
+// A second display (from scripts/ci/virtual-display.swift, started before this) shows whether the
+// other screen is left alone.
 _ = NSApplication.shared
-let virtualDisplay = makeVirtualDisplay()
-RunLoop.main.run(until: Date().addingTimeInterval(3))
 
 struct Display {
     let screen: NSScreen
@@ -253,5 +213,4 @@ print("  store:\n    \(storeSummary())")
 print("\n### last agent log lines")
 print(agentLogLines())
 agentLog.terminate()
-withExtendedLifetime(virtualDisplay) {}
 print("\nDONE")
