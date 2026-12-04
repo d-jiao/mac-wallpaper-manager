@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +51,10 @@ jobs:
           echo "--- CPU cost of one open-files check"
           for i in 1 2 3; do /usr/bin/time -p lsof -n -P -w -F n -c WallpaperImage > /dev/null; done
 
+      # Temporary: how long after a change does the running app notice it?
+      - name: Measure app latency
+        run: swift scripts/ci/measure-app-latency.swift "build/Wallpaper Manager.app"
+
       - name: Zip app
         run: ditto -c -k --keepParent "build/Wallpaper Manager.app" build/WallpaperManager.zip
 
@@ -58,3 +62,12 @@ jobs:
         with:
           name: WallpaperManager
           path: build/WallpaperManager.zip
+
+  # Temporary: can one display be advanced on its own?
+  explore:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Single-display exploration
+        run: swift scripts/ci/explore-single-display.swift

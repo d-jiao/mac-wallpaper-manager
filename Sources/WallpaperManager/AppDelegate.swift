@@ -54,7 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !thumbnailsLoading.contains(path) else { return nil }
         thumbnailsLoading.insert(path)
         DispatchQueue.global(qos: .userInitiated).async {
+            let started = Date()
             let image = Thumbnail.make(for: url)
+            logger.notice("Preview of \(url.lastPathComponent, privacy: .public) took \(Int(Date().timeIntervalSince(started) * 1000)) ms")
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.thumbnailsLoading.remove(path)

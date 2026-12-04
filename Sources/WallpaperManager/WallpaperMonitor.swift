@@ -1,5 +1,10 @@
 import AppKit
+import os
 import WallpaperCore
+
+/// Detected changes go to the unified log, for troubleshooting:
+/// `log stream --predicate 'subsystem == "io.github.d-jiao.WallpaperManager"'`
+let logger = Logger(subsystem: "io.github.d-jiao.WallpaperManager", category: "wallpaper")
 
 /// Watches what macOS's own wallpaper shuffle is showing on each display and performs the file actions.
 ///
@@ -207,6 +212,9 @@ final class WallpaperMonitor {
         let trashChanged = stillWaiting.count != trashedOnScreen.count
         trashedOnScreen = stillWaiting
         if changed || trashChanged {
+            for screen in newScreens {
+                logger.notice("\(screen.name, privacy: .public): \(screen.current?.path ?? "no picture", privacy: .public)")
+            }
             // Other screens often follow within seconds, and lingering files settle; keep watching.
             fastUntil = max(fastUntil, Date().addingTimeInterval(10))
             onChange?()
