@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Prepare previews now so the menu opens instantly, and drop ones no longer needed.
         let paths = Set(monitor.screens.compactMap { $0.current?.path })
         thumbnailCache = thumbnailCache.filter { paths.contains($0.key) }
-        for screen in monitor.screens {
+        for screen in monitor.screens where !screen.accessDenied {
             if let url = screen.current { _ = thumbnail(for: url) }
         }
         rebuildMenuIfOpen()
@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let url = screen.current {
             // Preview and file name; clicking opens the picture.
             let preview = actionItem(url.lastPathComponent, #selector(openPicture(_:)), screen: screen)
-            preview.image = thumbnail(for: url)
+            preview.image = screen.accessDenied ? nil : thumbnail(for: url)
             preview.toolTip = url.path
             menu.addItem(preview)
         } else if let trashed = monitor.trashedOnScreen[screen.id] {
@@ -138,8 +138,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(infoItem(description(of: screen.wallpaper)))
         }
 
+        if screen.accessDenied {
+            // macOS's privacy protection: the picture is known, but the app may not open or trash it.
+            let place = placeName(of: folder ?? screen.current?.deletingLastPathComponent())
+            menu.addItem(infoItem("Not allowed to open files \(place)"))
+            let allow = actionItem("Allow Access in System Settings…", #selector(openPrivacySettings))
+            allow.toolTip = "Turn on Wallpaper Manager under Files & Folders (or Full Disk Access) for previews and Move to Trash."
+            menu.addItem(allow)
+        }
         if screen.isRotatingFolder {
-            menu.addItem(actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil))
+            let trash = actionItem(
+                "Move to Trash", #selector(trashPicture(_:)), screen: screen,
+                enabled: screen.current != nil && !screen.accessDenied
+            )
+            menu.addItem(trash)
         }
         if screen.current != nil || folder != nil {
             let title = screen.current != nil ? "Show in Finder" : "Show Folder in Finder"
@@ -148,6 +160,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let shuffle = screen.wallpaper?.shuffleDescription {
             menu.addItem(infoItem("macOS changes it \(shuffle)"))
         }
+    }
+
+    /// "on “Kravis”" for an external drive, otherwise "in “Folder”".
+    private func placeName(of folder: URL?) -> String {
+        guard let folder else { return "here" }
+        let parts = folder.standardizedFileURL.pathComponents
+        if parts.count > 2, parts[1] == "Volumes" { return "on “\(parts[2])”" }
+        return "in “\(folder.lastPathComponent)”"
     }
 
     private func description(of wallpaper: DisplayWallpaper?) -> String {
@@ -204,6 +224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func nextPictures() { monitor.nextPictures() }
     @objc private func restoreLastTrashed() { monitor.restoreLastTrashed() }
+
+    /// System Settings › Privacy & Security › Files & Folders.
+    @objc private func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     @objc private func toggleOpenAtLogin() {
         let service = SMAppService.mainApp

@@ -78,6 +78,15 @@ If a screen shows the wrong picture, or "Finding the current picture…" for a l
 It prints each display's folder, the picture the app detects, the wallpaper settings entries it
 found, and the picture files macOS has open. Include that output when you report a problem.
 
+Run from Terminal, the report can open files with Terminal's permissions, which may be more than
+the menu bar app has. To see exactly what the app itself is allowed to open, run it through `open`:
+
+```bash
+open -n -W --stdout /tmp/wallpaper-status.txt -a "Wallpaper Manager" --args --status; cat /tmp/wallpaper-status.txt
+```
+
+If the menu says **Not allowed to open files on “…”**, see **Permissions** below.
+
 ## Requirements
 
 - macOS 13 Ventura or later (tested on macOS 26)
@@ -100,8 +109,20 @@ update after pulling changes.
 - **Trash is the normal macOS Trash.** Trashed pictures can be recovered with **Put Back** in
   the menu, or from the Trash in Finder, until you empty it.
 - **Permissions:** if a wallpaper folder is in Desktop, Documents, Downloads, iCloud Drive, or on
-  an external drive, macOS asks once whether Wallpaper Manager may access it. Because the app is
-  signed locally (not with an Apple Developer ID), macOS may ask again after you rebuild it.
+  an external or network drive, macOS asks once whether Wallpaper Manager may access it. Without
+  that permission the menu still names the picture on each screen, but says **Not allowed to open
+  files on “…”**: there's no preview, and Move to Trash is unavailable. Choose **Allow Access in
+  System Settings…** in the menu and turn on Wallpaper Manager's switch under **Files & Folders**
+  (for example **Removable Volumes** for an external drive), or add the app under **Full Disk
+  Access**. If the app isn't listed there, reset its permission so macOS asks again, then quit and
+  reopen the app:
+
+  ```bash
+  tccutil reset SystemPolicyRemovableVolumes io.github.d-jiao.WallpaperManager
+  ```
+
+  (For a network drive, use `SystemPolicyNetworkVolumes`.) Because the app is signed locally (not
+  with an Apple Developer ID), macOS may ask again after you rebuild it.
 - Built-in wallpapers, Photos albums, and Aerials have no file to act on, so those screens only
   show "Not shuffling a folder".
 

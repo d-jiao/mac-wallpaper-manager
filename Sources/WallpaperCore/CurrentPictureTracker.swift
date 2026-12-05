@@ -91,6 +91,11 @@ public struct CurrentPictureTracker {
         return paths[0] == paths[1] ? [paths[0]] : paths
     }
 
+    /// Whether a file is inside any of the folders (as stored, or with symlinks resolved).
+    public static func path(_ path: String, isInsideAnyOf folders: [URL]) -> Bool {
+        folders.flatMap(pathVariants).contains { Self.path(path, isInside: $0) }
+    }
+
     static func path(_ path: String, isInside folder: String) -> Bool {
         let prefix = folder.hasSuffix("/") ? folder : folder + "/"
         return path.hasPrefix(prefix)

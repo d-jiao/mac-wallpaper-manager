@@ -42,6 +42,19 @@ jobs:
           grep -q "Folder: $DIR " status.txt
           grep -q "Current picture: $DIR/" status.txt
 
+          echo "--- a picture the app may not open is still reported (as on an external drive it isn't allowed to read)"
+          CURRENT=$(sed -n 's/^  Current picture: //p' status.txt | head -1)
+          chmod 000 "$CURRENT"
+          "$APP" --status | tee status-denied.txt
+          chmod 644 "$CURRENT"
+          grep -q -F "Current picture: $CURRENT" status-denied.txt
+          grep -q "Allowed to open its pictures: NO" status-denied.txt
+
+          echo "--- the report as the app itself sees it, run through open (as in the README)"
+          open -n -W --stdout "$PWD/status-open.txt" "build/Wallpaper Manager.app" --args --status
+          cat status-open.txt
+          grep -q "Current picture: $DIR/" status-open.txt
+
           echo "--- after Next (restart WallpaperAgent)"
           killall WallpaperAgent
           sleep 8
