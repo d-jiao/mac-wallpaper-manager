@@ -1,9 +1,5 @@
-// Temporary CI exploration: after macOS's wallpaper processes restart (as after a reboot), how can the
-// app still tell which file each display shows?
-// - Which files do WallpaperAgent and the image extension keep open or mapped?
-// - What is the SHA-256 in the rendered-bitmap cache names computed from?
-// - Does macOS save each display's current picture anywhere (Index.plist Shuffle, extension prefs)?
-// - Which restart keeps the same picture on screen without the original file being open?
+// Temporary CI exploration #2: the image extension keeps a clone of each wallpaper folder in its container
+// (Caches/<UUID>/). When does it show pictures from the clone instead of the original folder?
 import AppKit
 import CryptoKit
 import Foundation
@@ -83,11 +79,8 @@ func shown() -> [String] { displays.map(onScreen) }
 
 /// Picture files (in our test folders) and cache bitmaps each wallpaper process has open or mapped.
 func openTestFiles() -> String {
-    let out = sh("lsof -n -P -w -c Wallpaper 2>/dev/null | grep -E '/Pictures/Restart|\\.bmp' | awk '{ $2=\"\"; $3=\"\"; $6=\"\"; $7=\"\"; $8=\"\"; print }'")
-    return out.split(separator: "\n").map { line in
-        line.replacingOccurrences(of: cacheDir.path + "/", with: "<cache>/")
-            .replacingOccurrences(of: home.path + "/Pictures/", with: "")
-    }.sorted().joined(separator: " | ")
+    let out = sh("lsof -n -P -w -F n -c Wallpaper 2>/dev/null | grep '^n' | cut -c2- | grep -i -E '\\.(png|bmp)$' | grep -v '/System/'")
+    return Set(out.split(separator: "\n").map(String.init)).map(abbreviate).sorted().joined(separator: " | ")
 }
 
 func watch(_ label: String, seconds: Double, start: Date = Date()) {
@@ -226,41 +219,99 @@ func stateReport(_ label: String) {
 
 // MARK: - Experiment
 
-// Folder names with spaces, so a file URL and a plain path hash differently.
-let folders = [makeFolder("Restart 0", colors: Array(palette[0..<4])), makeFolder("Restart 1", colors: Array(palette[4..<8]))]
-for folder in folders {
+let cloneRoot = home.path + "/Library/Containers/com.apple.wallpaper.extension.image/Data/Library/Caches/"
+func abbreviate(_ path: String) -> String {
+    path.replacingOccurrences(of: cloneRoot, with: "<clones>/")
+        .replacingOccurrences(of: cacheDir.path + "/", with: "<bitmaps>/")
+        .replacingOccurrences(of: home.path, with: "~")
+}
+func clones() {
+    print("  clone folders: " + sh("ls -d '\(cloneRoot)'*/ 2>/dev/null; for d in '\(cloneRoot)'*/; do echo \"$d: $(ls \"$d\" | tr '\\n' ' ')\"; done")
+        .replacingOccurrences(of: cloneRoot, with: "<clones>/").replacingOccurrences(of: "\n", with: "\n    "))
+}
+func restartExtension(_ label: String) {
+    let before = shown()
+    let start = Date()
+    sh("killall WallpaperImageExtension")
+    watch("\(label): image extension restarted; before \(before)", seconds: 10, start: start)
+}
+func addAllCandidates(_ folder: URL) {
     for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
         addCandidates(for: folder.appendingPathComponent(name))
     }
 }
+
+let folders = [makeFolder("Restart 0", colors: Array(palette[0..<4])), makeFolder("Restart 1", colors: Array(palette[4..<8]))]
 for (d, folder) in zip(displays, folders) {
     try! NSWorkspace.shared.setDesktopImageURL(folder, for: d.screen, options: [:])
 }
-watch("folders set (t=0), default interval", seconds: 8)
+watch("folders set (t=0)", seconds: 6)
+clones()
+for folder in folders { addAllCandidates(folder) }
+for dir in sh("ls -d '\(cloneRoot)'*/").split(separator: "\n") { addAllCandidates(URL(fileURLWithPath: String(dir), isDirectory: true)) }
 
-print("\n### all non-system files the wallpaper processes have open")
-print(sh("lsof -n -P -w -c Wallpaper 2>/dev/null | grep -v -E ' /(System|usr|private/var/db|dev)/' | grep -v -E '(IPv4|IPv6|unix|KQUEUE|PIPE|NPOLICY|systm|CHR|DIR) ' | head -60"))
-cacheReport("after setting folders")
-stateReport("after setting folders")
+// 1. Original folder renamed (moved away).
+let moved = home.appendingPathComponent("Pictures/Restart 1 moved")
+try! FileManager.default.moveItem(at: folders[1], to: moved)
+restartExtension("T1 screen1's folder renamed")
+try! FileManager.default.moveItem(at: moved, to: folders[1])
+restartExtension("T1b folder renamed back")
 
-func restart(_ label: String, _ command: String, seconds: Double = 15) {
-    let before = shown()
-    let start = Date()
-    let output = sh(command)
-    if !output.isEmpty { print("\n(\(label) output: \(output.trimmingCharacters(in: .whitespacesAndNewlines)))") }
-    watch("\(label): `\(command)`; before \(before) (t=0 at command)", seconds: seconds, start: start)
-    print("  result: \(before) -> \(shown())")
+// 2. Original folder unreadable.
+sh("chmod 000 '\(folders[0].path)'")
+restartExtension("T2 screen0's folder unreadable (chmod 000)")
+sh("chmod 755 '\(folders[0].path)'")
+restartExtension("T2b readable again")
+
+// 3. Folder on an external drive (disk image) that is ejected, as when a drive isn't connected at login.
+print(sh("hdiutil create -size 20m -fs APFS -volname WPExternal -o /tmp/wpexternal.dmg -quiet && hdiutil attach /tmp/wpexternal.dmg -quiet && echo attached; ls /Volumes"))
+let external = URL(fileURLWithPath: "/Volumes/WPExternal/Wallpapers", isDirectory: true)
+if (try? FileManager.default.createDirectory(at: external, withIntermediateDirectories: true)) != nil {
+    for name in ["red", "green", "blue", "white"] {
+        try? FileManager.default.copyItem(at: folders[0].appendingPathComponent("\(name).png"), to: external.appendingPathComponent("ext-\(name).png"))
+    }
+    do {
+        try NSWorkspace.shared.setDesktopImageURL(external, for: displays[0].screen, options: [:])
+        watch("T3 screen0 set to a folder on an external volume", seconds: 6)
+        clones()
+        for dir in sh("ls -d '\(cloneRoot)'*/").split(separator: "\n") { addAllCandidates(URL(fileURLWithPath: String(dir), isDirectory: true)) }
+        addAllCandidates(external)
+        print(sh("hdiutil detach /Volumes/WPExternal -force -quiet; echo detached; ls /Volumes"))
+        restartExtension("T3b external volume ejected")
+        sh("killall WallpaperAgent")
+        watch("T3c external volume ejected, agent restarted", seconds: 10)
+        print(sh("hdiutil attach /tmp/wpexternal.dmg -quiet && echo attached again"))
+        restartExtension("T3d external volume back")
+    } catch {
+        print("T3 skipped: \(error)")
+    }
+} else {
+    print("T3 skipped: no external volume")
 }
 
-restart("A: agent, SIGTERM", "killall WallpaperAgent")
-restart("B: agent, SIGKILL", "killall -9 WallpaperAgent")
-restart("C: agent and image extension, SIGKILL", "killall -9 WallpaperAgent WallpaperImageExtension")
-restart("D: image extension only", "killall WallpaperImageExtension")
-restart("E: agent via launchctl kickstart", "launchctl kickstart -k gui/$(id -u)/com.apple.wallpaper.agent")
-cacheReport("after restarts")
+// 4. Folder in Documents (privacy-protected location).
+let documents = home.appendingPathComponent("Documents/Restart D", isDirectory: true)
+try? FileManager.default.removeItem(at: documents)
+try! FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+for name in ["yellow", "magenta", "cyan", "grey"] {
+    try! FileManager.default.copyItem(at: folders[1].appendingPathComponent("\(name).png"), to: documents.appendingPathComponent("doc-\(name).png"))
+}
+try! NSWorkspace.shared.setDesktopImageURL(documents, for: displays[1].screen, options: [:])
+watch("T4 screen1 set to a folder in Documents", seconds: 6)
+restartExtension("T4b Documents folder, extension restarted")
 
-// Does the extension keep the file open over time, or release it once the picture is on screen?
-watch("steady state for 2 minutes", seconds: 120)
-cacheReport("end")
-stateReport("end")
+// 5. Is the clone kept up to date when pictures are added to or removed from the original folder?
+try! FileManager.default.copyItem(at: folders[0].appendingPathComponent("red.png"), to: folders[0].appendingPathComponent("added.png"))
+try! FileManager.default.removeItem(at: folders[0].appendingPathComponent("white.png"))
+sleep(5)
+print("\n### T5 after adding added.png and removing white.png in Restart 0 (5 s)")
+clones()
+restartExtension("T5b extension restarted after the change")
+clones()
+
+for dir in sh("ls -d '\(cloneRoot)'*/").split(separator: "\n") { addAllCandidates(URL(fileURLWithPath: String(dir), isDirectory: true)) }
+for folder in folders + [documents] { addAllCandidates(folder) }
+cacheReport("end (matches for both originals and clones)")
+dumpPlist(URL(fileURLWithPath: home.path + "/Library/Containers/com.apple.wallpaper.extension.image/Data/Library/Preferences/com.apple.wallpaper.extension.image.plist"),
+          filter: { $0.contains("relative") || $0.contains("[") }, limit: 40)
 print("\nDONE")

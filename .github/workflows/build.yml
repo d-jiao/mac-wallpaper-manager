@@ -70,7 +70,7 @@ jobs:
           set +e +o pipefail
           sw_vers
           xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
-          xcrun swiftc scripts/ci/explore-restart.swift -o /tmp/explore-restart
+          xcrun swiftc scripts/ci/explore-clone.swift -o /tmp/explore-clone
           /tmp/virtual-display > /tmp/vd.log 2>&1 &
           sleep 4; cat /tmp/vd.log
-          /tmp/explore-restart
+          /tmp/explore-clone
