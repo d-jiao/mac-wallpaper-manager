@@ -51,7 +51,9 @@ jobs:
           grep -q "Allowed to open its pictures: NO" status-denied.txt
 
           echo "--- the report as the app itself sees it, run through open (as in the README)"
-          open -n -W --stdout "$PWD/status-open.txt" "build/Wallpaper Manager.app" --args --status
+          # -W can't wait for a process that already exited (the report takes a moment), hence || true.
+          open -n -W --stdout "$PWD/status-open.txt" "build/Wallpaper Manager.app" --args --status 2>/dev/null || true
+          sleep 1
           cat status-open.txt
           grep -q "Current picture: $DIR/" status-open.txt
 

@@ -82,7 +82,7 @@ Run from Terminal, the report can open files with Terminal's permissions, which 
 the menu bar app has. To see exactly what the app itself is allowed to open, run it through `open`:
 
 ```bash
-open -n -W --stdout /tmp/wallpaper-status.txt -a "Wallpaper Manager" --args --status; cat /tmp/wallpaper-status.txt
+rm -f /tmp/wallpaper-status.txt; open -n -W --stdout /tmp/wallpaper-status.txt -a "Wallpaper Manager" --args --status 2>/dev/null; sleep 1; cat /tmp/wallpaper-status.txt
 ```
 
 If the menu says **Not allowed to open files on “…”**, see **Permissions** below.
