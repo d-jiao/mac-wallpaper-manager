@@ -185,8 +185,10 @@ func short(_ value: Any) -> String {
     if let data = value as? Data {
         if data.starts(with: Data("book".utf8)) || data.count > 200 {
             // Bookmarks and other blobs: show printable strings, which include paths.
-            let strings = String(decoding: data, as: UTF8.self).split { !($0.isLetter || $0.isNumber || "/._- ".contains($0)) }
-                .filter { $0.count >= 4 }.prefix(12).joined(separator: " ")
+            let allowed = Set("/._- ")
+            let text = String(decoding: data, as: UTF8.self)
+            let pieces: [Substring] = text.split(whereSeparator: { (c: Character) -> Bool in !(c.isLetter || c.isNumber || allowed.contains(c)) })
+            let strings = pieces.filter { $0.count >= 4 }.prefix(12).joined(separator: " ")
             return "<\(data.count) bytes: \(strings)>"
         }
         return "<\(data.count) bytes \(data.prefix(48).map { String(format: "%02x", $0) }.joined())>"
