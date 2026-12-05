@@ -58,3 +58,19 @@ jobs:
         with:
           name: WallpaperManager
           path: build/WallpaperManager.zip
+
+  # Temporary: what changes for the app when macOS's wallpaper processes restart?
+  explore:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restart experiment with two displays
+        run: |
+          set +e +o pipefail
+          sw_vers
+          xcrun swiftc scripts/ci/virtual-display.swift -o /tmp/virtual-display
+          xcrun swiftc scripts/ci/explore-restart.swift -o /tmp/explore-restart
+          /tmp/virtual-display > /tmp/vd.log 2>&1 &
+          sleep 4; cat /tmp/vd.log
+          /tmp/explore-restart
