@@ -8,6 +8,8 @@
 	<string>Wallpaper Manager</string>
 	<key>CFBundleExecutable</key>
 	<string>WallpaperManager</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.d-jiao.WallpaperManager</string>
 	<key>CFBundleInfoDictionaryVersion</key>
