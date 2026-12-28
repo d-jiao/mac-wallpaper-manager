@@ -1,4 +1,8 @@
+<p align="center"><img src="Resources/AppIcon.svg" width="128" alt=""></p>
+
 # Wallpaper Manager
+
+**English** | [简体中文](README.zh-CN.md)
 
 A small macOS menu bar app that works alongside the wallpaper shuffle in **System Settings ›
 Wallpaper**. It finds out which picture macOS is showing on each of your screens, so you can:
@@ -12,24 +16,9 @@ There's nothing to set up in the app. Keep choosing folders and intervals in Sys
 usual. With several displays, each shuffling its own folder, every screen gets its own section
 in the menu:
 
-```
-Studio Display · Landscapes
-  [preview] hills.jpg
-  Move to Trash
-  Show in Finder
-  macOS changes it every 10 minutes
-DELL U2723QE · City Nights
-  [preview] tokyo.jpg
-  Move to Trash
-  Show in Finder
-  macOS changes it every 5 minutes
-─────────────
-Next Picture on All Screens
-Put Back “bridge.jpg”
-─────────────
-Open at Login
-Quit Wallpaper Manager
-```
+![Illustration: two screens with different wallpapers, and the app's menu with a section for each screen showing a preview, Move to Trash, Show in Finder, and the shuffle interval](docs/images/menu.png)
+
+*Illustration; the real menu follows your macOS appearance.*
 
 Click the menu bar icon (left or right click) to open it. Click a preview to open the picture,
 or hover over it to see the full path.
@@ -49,6 +38,8 @@ relies on two undocumented details, both observed on macOS 26:
   changing, so the menu keeps up within about a second. After Next or Move to Trash, macOS needs
   about one more second to load the new pictures. Each file is matched to the screen whose
   current folder contains it, so two screens never show the same file in the menu.
+
+![Move to Trash removes the file but the picture stays until that screen's next change; Next Picture on All Screens changes every screen right away](docs/images/actions.png)
 
 **Next Picture changes all screens at once.** It works by restarting macOS's wallpaper agent
 (`killall WallpaperAgent`), which makes every screen pick a new picture from its folder and keeps
@@ -128,6 +119,9 @@ Sources/WallpaperManager/   Menu bar app: menu, polling, Trash/Finder actions
 Tests/WallpaperCoreTests/   Unit tests
 Resources/Info.plist        App bundle metadata
 scripts/build-app.sh        Builds the .app bundle
+docs/images/render.js       Draws the README illustrations (Node and Playwright)
 ```
 
 GitHub Actions builds the app and runs the tests on macOS for every push to `main`.
+
+When you change this README, please update [README.zh-CN.md](README.zh-CN.md) too.
