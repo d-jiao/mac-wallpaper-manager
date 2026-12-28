@@ -78,12 +78,12 @@ const menu = `<style>${css}
   hr{border:0;border-top:1px solid #dcdee6;margin:5px 12px}
   .links{position:absolute;inset:0}
 </style>${defs}<div class="card">
-  <div class="screen" style="top:42px">${monitor("hills")}<div class="label">Studio Display</div></div>
-  <div class="screen" style="top:374px">${monitor("tokyo")}<div class="label">DELL U2723QE</div></div>
+  <div class="screen" style="top:42px">${monitor("hills")}<div class="label">Display 1</div></div>
+  <div class="screen" style="top:374px">${monitor("tokyo")}<div class="label">Display 2</div></div>
   <div class="bar"><span class="icon"><svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="#1d1d1f" stroke-width="1.6" stroke-linejoin="round"><path d="M5 5V2.5h15v11h-2.5"/><rect x="2" y="5.5" width="15" height="11.5" rx="1.5"/><path d="M3 15l4-4.5 3 3 2-2 4.5 4"/></svg></span><span class="time">9:41</span></div>
   <div class="menu">
-    ${section("Studio Display · Landscapes", "hills", "hills.jpg", 10)}
-    ${section("DELL U2723QE · City Nights", "tokyo", "tokyo.jpg", 5)}
+    ${section("Display 1 · Landscapes", "hills", "hills.jpg", 10)}
+    ${section("Display 2 · City Nights", "tokyo", "tokyo.jpg", 5)}
     <div class="item">Next Picture on All Screens</div><div class="item">Put Back “bridge.jpg”</div><hr>
     <div class="item">✓ Open at Login</div><div class="item">Quit Wallpaper Manager</div>
   </div>
