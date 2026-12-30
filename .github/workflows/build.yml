@@ -40,6 +40,7 @@ jobs:
           sleep 6
           "$APP" --status | tee status.txt
           grep -q "Folder: $DIR " status.txt
+          grep -q "Folder access: allowed" status.txt
           grep -q "Current picture: $DIR/" status.txt
 
           echo "--- after Next (restart WallpaperAgent)"

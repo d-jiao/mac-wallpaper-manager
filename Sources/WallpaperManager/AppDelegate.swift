@@ -123,6 +123,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let title = folder.map { "\(screen.name) · \($0.lastPathComponent)" } ?? screen.name
         menu.addItem(headerItem(title, toolTip: folder?.path))
 
+        let accessDenied = monitor.isFolderAccessDenied(for: screen)
+        if accessDenied {
+            menu.addItem(infoItem("macOS isn’t letting this app read the folder"))
+            menu.addItem(actionItem("Allow Access in System Settings…", #selector(openPrivacySettings)))
+        }
+
         if let url = screen.current {
             // Preview and file name; clicking opens the picture.
             let preview = actionItem(url.lastPathComponent, #selector(openPicture(_:)), screen: screen)
@@ -132,6 +138,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let trashed = monitor.trashedOnScreen[screen.id] {
             menu.addItem(infoItem("Moved “\(trashed)” to the Trash"))
             menu.addItem(infoItem("It stays on screen until macOS’s next change"))
+        } else if accessDenied {
+            // Explained above.
         } else if folder != nil {
             menu.addItem(infoItem(monitor.isLoadingNewPictures ? "Loading the new picture…" : "Finding the current picture…"))
         } else {
@@ -202,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let id = sender.representedObject as? String { monitor.open(on: id) }
     }
 
+    @objc private func openPrivacySettings() { monitor.openPrivacySettings() }
     @objc private func nextPictures() { monitor.nextPictures() }
     @objc private func restoreLastTrashed() { monitor.restoreLastTrashed() }
 

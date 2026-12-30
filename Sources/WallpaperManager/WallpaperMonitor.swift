@@ -25,6 +25,10 @@ final class WallpaperMonitor {
     private(set) var lastTrashed: (original: URL, inTrash: URL)?
     /// Displays whose picture was just trashed (display ID to file name), until macOS shows the next one.
     private(set) var trashedOnScreen: [String: String] = [:]
+    /// Whether the app may read each wallpaper folder, by path. Missing until the first check finishes.
+    private var folderAccess: [String: FolderAccess] = [:]
+    private var folderChecksRunning = Set<String>()
+    private var lastFolderCheck: [String: Date] = [:]
     /// Called on the main thread when anything shown in the menu changed.
     var onChange: (() -> Void)?
 
@@ -148,6 +152,13 @@ final class WallpaperMonitor {
         }
     }
 
+    /// Opens System Settings › Privacy & Security › Files & Folders.
+    func openPrivacySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func open(on screenID: String) {
         guard let url = screen(screenID)?.current else {
             NSSound.beep()
@@ -163,6 +174,39 @@ final class WallpaperMonitor {
         alert.messageText = message
         alert.informativeText = information
         alert.runModal()
+    }
+
+    // MARK: - Folder access
+
+    /// True when macOS doesn't let the app read the folder this screen rotates through.
+    func isFolderAccessDenied(for screen: Screen) -> Bool {
+        screen.wallpaper?.folder.map { folderAccess[$0.path] == .denied } ?? false
+    }
+
+    /// Checks folders that aren't known to be readable, at most every 2 seconds each. This is separate
+    /// from `refresh()` because a check waits for as long as macOS's permission question is on screen.
+    private func checkFolderAccess() {
+        let folders = Set(screens.compactMap { $0.wallpaper?.folder })
+        let paths = Set(folders.map(\.path))
+        folderAccess = folderAccess.filter { paths.contains($0.key) }
+        for folder in folders {
+            let path = folder.path
+            guard folderAccess[path] != .readable, !folderChecksRunning.contains(path),
+                  Date().timeIntervalSince(lastFolderCheck[path] ?? .distantPast) >= 2
+            else { continue }
+            folderChecksRunning.insert(path)
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let access = FolderAccess.check(folder)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.folderChecksRunning.remove(path)
+                    self.lastFolderCheck[path] = Date()
+                    let changed = self.folderAccess[path] != access
+                    self.folderAccess[path] = access
+                    if changed { self.onChange?() }
+                }
+            }
+        }
     }
 
     // MARK: - Detection
@@ -211,6 +255,7 @@ final class WallpaperMonitor {
             fastUntil = max(fastUntil, Date().addingTimeInterval(10))
             onChange?()
         }
+        checkFolderAccess()
         scheduleNextRefresh()
     }
 
@@ -281,6 +326,11 @@ final class WallpaperMonitor {
             switch screen.wallpaper?.kind {
             case .folder(let url)?:
                 lines.append("  Folder: \(url.path) (changes \(screen.wallpaper?.shuffleDescription ?? "on an unknown schedule"))")
+                switch FolderAccess.check(url) {
+                case .readable: lines.append("  Folder access: allowed")
+                case .denied: lines.append("  Folder access: DENIED by macOS")
+                case .unavailable(let reason): lines.append("  Folder access: can't open the folder (\(reason))")
+                }
             case .image(let url)?:
                 lines.append("  Single picture: \(url.path)")
             case .other(let provider)?:
