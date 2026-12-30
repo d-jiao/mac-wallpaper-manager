@@ -15,6 +15,14 @@ public struct DisplayWallpaper: Equatable, Sendable {
     /// For example "every 30 minutes", when macOS changes the picture on a timer.
     public var shuffleDescription: String?
 
+    /// The folder or single picture, if there is one.
+    public var fileURL: URL? {
+        switch kind {
+        case .folder(let url), .image(let url): return url
+        case .other: return nil
+        }
+    }
+
     public var folder: URL? {
         if case .folder(let url) = kind { return url }
         return nil
