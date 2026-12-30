@@ -24,7 +24,7 @@ public struct CurrentPictureTracker {
     public mutating func update(
         openFiles: [String],
         folders: [String: [URL]],
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        fileExists: (String) -> Bool = { FileAccess.mayExist($0) }
     ) -> [String: String] {
         if openFiles.isEmpty {
             lastPick = lastPick.filter { folders[$0.key]?.isEmpty == false && fileExists($0.value) }

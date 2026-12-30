@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Prepare previews now so the menu opens instantly, and drop ones no longer needed.
         let paths = Set(monitor.screens.compactMap { $0.current?.path })
         thumbnailCache = thumbnailCache.filter { paths.contains($0.key) }
-        for screen in monitor.screens {
+        for screen in monitor.screens where !monitor.isAccessDenied(for: screen) {
             if let url = screen.current { _ = thumbnail(for: url) }
         }
         rebuildMenuIfOpen()
@@ -123,16 +123,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let title = folder.map { "\(screen.name) · \($0.lastPathComponent)" } ?? screen.name
         menu.addItem(headerItem(title, toolTip: folder?.path))
 
-        let accessDenied = monitor.isFolderAccessDenied(for: screen)
+        let accessDenied = monitor.isAccessDenied(for: screen)
         if accessDenied {
-            menu.addItem(infoItem("macOS isn’t letting this app read the folder"))
+            menu.addItem(infoItem("macOS isn’t letting this app read the \(folder != nil ? "folder" : "picture")"))
             menu.addItem(actionItem("Allow Access in System Settings…", #selector(openPrivacySettings)))
         }
 
         if let url = screen.current {
             // Preview and file name; clicking opens the picture.
             let preview = actionItem(url.lastPathComponent, #selector(openPicture(_:)), screen: screen)
-            preview.image = thumbnail(for: url)
+            preview.image = accessDenied ? nil : thumbnail(for: url)
             preview.toolTip = url.path
             menu.addItem(preview)
         } else if let trashed = monitor.trashedOnScreen[screen.id] {
@@ -147,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if screen.isRotatingFolder {
-            menu.addItem(actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil))
+            menu.addItem(actionItem("Move to Trash", #selector(trashPicture(_:)), screen: screen, enabled: screen.current != nil && !accessDenied))
         }
         if screen.current != nil || folder != nil {
             let title = screen.current != nil ? "Show in Finder" : "Show Folder in Finder"

@@ -52,14 +52,14 @@ macOS 没有提供官方方法让 app 查询当前轮换到了哪张图片，所
 如果某块屏幕显示的图片不对，或者长时间停在“Finding the current picture…”（正在查找当前图片），请运行：
 
 ```bash
-open -n -W --stdout /tmp/wm-status.txt --stderr /tmp/wm-status.txt -a "/Applications/Wallpaper Manager.app" --args --status; cat /tmp/wm-status.txt
+rm -f /tmp/wm-status.txt; open -n -W --stdout /tmp/wm-status.txt --stderr /tmp/wm-status.txt -a "/Applications/Wallpaper Manager.app" --args --status; sleep 1; cat /tmp/wm-status.txt
 ```
 
 它会列出每台显示器的文件夹、app 能否读取该文件夹、app 检测到的图片、找到的墙纸设置条目，以及 macOS 当前打开的图片文件。反馈问题时请附上这些输出。
 
 请像上面这样用 `open` 运行：如果直接运行可执行文件，macOS 用的是终端的权限，而不是 app 的权限，权限问题就看不出来。
 
-如果菜单显示“macOS isn’t letting this app read the folder”（macOS 不允许此 app 读取该文件夹），请选择 **Allow Access in System Settings…**，打开 Wallpaper Manager 的访问权限。如果那里没有它，或者已经打开，授权可能属于之前构建的版本。文件夹在外置硬盘上时，请先退出 app，运行下面的命令，再重新打开 app 并点“允许”：
+如果菜单显示“macOS isn’t letting this app read the folder”（macOS 不允许此 app 读取该文件夹），请选择 **Allow Access in System Settings…**，打开 Wallpaper Manager 的访问权限。如果那里没有它，或者已经打开，授权可能属于之前构建的版本。在允许之前，菜单仍会显示当前图片的文件名，但没有预览，也不能移到废纸篓。文件夹在外置硬盘上时，请先退出 app，运行下面的命令，再重新打开 app 并点“允许”（网络硬盘请改用 `SystemPolicyNetworkVolumes`）：
 
 ```bash
 tccutil reset SystemPolicyRemovableVolumes io.github.d-jiao.WallpaperManager

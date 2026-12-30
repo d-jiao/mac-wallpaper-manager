@@ -40,8 +40,23 @@ jobs:
           sleep 6
           "$APP" --status | tee status.txt
           grep -q "Folder: $DIR " status.txt
-          grep -q "Folder access: allowed" status.txt
+          grep -q "File access: allowed" status.txt
           grep -q "Current picture: $DIR/" status.txt
+
+          echo "--- the picture is still found when the app may not read the folder"
+          chmod 000 "$DIR"
+          "$APP" --status > status-denied.txt || true
+          chmod 755 "$DIR"
+          cat status-denied.txt
+          grep -q "File access: DENIED" status-denied.txt
+          grep -q "Current picture: $DIR/" status-denied.txt
+
+          echo "--- the report run through open, as in the README"
+          # open -W fails if the app has already exited, hence || true.
+          open -n -W --stdout "$PWD/status-open.txt" "build/Wallpaper Manager.app" --args --status || true
+          sleep 1
+          cat status-open.txt
+          grep -q "Current picture: $DIR/" status-open.txt
 
           echo "--- after Next (restart WallpaperAgent)"
           killall WallpaperAgent

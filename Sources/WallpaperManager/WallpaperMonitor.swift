@@ -25,10 +25,10 @@ final class WallpaperMonitor {
     private(set) var lastTrashed: (original: URL, inTrash: URL)?
     /// Displays whose picture was just trashed (display ID to file name), until macOS shows the next one.
     private(set) var trashedOnScreen: [String: String] = [:]
-    /// Whether the app may read each wallpaper folder, by path. Missing until the first check finishes.
-    private var folderAccess: [String: FolderAccess] = [:]
-    private var folderChecksRunning = Set<String>()
-    private var lastFolderCheck: [String: Date] = [:]
+    /// Whether the app may read each wallpaper folder or single picture, by path. Missing until the first check finishes.
+    private var fileAccess: [String: FileAccess] = [:]
+    private var accessChecksRunning = Set<String>()
+    private var lastAccessCheck: [String: Date] = [:]
     /// Called on the main thread when anything shown in the menu changed.
     var onChange: (() -> Void)?
 
@@ -88,7 +88,7 @@ final class WallpaperMonitor {
     /// picture until that display's next scheduled change, and other displays aren't touched.
     /// (macOS can't advance one display on its own without resetting its interval to 30 minutes.)
     func trashCurrent(on screenID: String) {
-        guard let url = screen(screenID)?.current else {
+        guard let screen = screen(screenID), let url = screen.current, !isAccessDenied(for: screen) else {
             NSSound.beep()
             return
         }
@@ -176,33 +176,35 @@ final class WallpaperMonitor {
         alert.runModal()
     }
 
-    // MARK: - Folder access
+    // MARK: - File access
 
-    /// True when macOS doesn't let the app read the folder this screen rotates through.
-    func isFolderAccessDenied(for screen: Screen) -> Bool {
-        screen.wallpaper?.folder.map { folderAccess[$0.path] == .denied } ?? false
+    /// True when macOS doesn't let the app read this screen's folder or picture. The picture on screen
+    /// is still known, but there's no preview and it can't be moved to the Trash.
+    func isAccessDenied(for screen: Screen) -> Bool {
+        screen.wallpaper?.fileURL.map { fileAccess[$0.path] == .denied } ?? false
     }
 
-    /// Checks folders that aren't known to be readable, at most every 2 seconds each. This is separate
-    /// from `refresh()` because a check waits for as long as macOS's permission question is on screen.
-    private func checkFolderAccess() {
-        let folders = Set(screens.compactMap { $0.wallpaper?.folder })
-        let paths = Set(folders.map(\.path))
-        folderAccess = folderAccess.filter { paths.contains($0.key) }
-        for folder in folders {
-            let path = folder.path
-            guard folderAccess[path] != .readable, !folderChecksRunning.contains(path),
-                  Date().timeIntervalSince(lastFolderCheck[path] ?? .distantPast) >= 2
+    /// Checks folders and pictures that aren't known to be readable, at most every 2 seconds each. This
+    /// is separate from `refresh()` because a check waits for as long as macOS's permission question is
+    /// on screen.
+    private func checkFileAccess() {
+        let urls = Set(screens.compactMap { $0.wallpaper?.fileURL })
+        let paths = Set(urls.map(\.path))
+        fileAccess = fileAccess.filter { paths.contains($0.key) }
+        for url in urls {
+            let path = url.path
+            guard fileAccess[path] != .readable, !accessChecksRunning.contains(path),
+                  Date().timeIntervalSince(lastAccessCheck[path] ?? .distantPast) >= 2
             else { continue }
-            folderChecksRunning.insert(path)
+            accessChecksRunning.insert(path)
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                let access = FolderAccess.check(folder)
+                let access = FileAccess.check(url)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.folderChecksRunning.remove(path)
-                    self.lastFolderCheck[path] = Date()
-                    let changed = self.folderAccess[path] != access
-                    self.folderAccess[path] = access
+                    self.accessChecksRunning.remove(path)
+                    self.lastAccessCheck[path] = Date()
+                    let changed = self.fileAccess[path] != access
+                    self.fileAccess[path] = access
                     if changed { self.onChange?() }
                 }
             }
@@ -255,7 +257,7 @@ final class WallpaperMonitor {
             fastUntil = max(fastUntil, Date().addingTimeInterval(10))
             onChange?()
         }
-        checkFolderAccess()
+        checkFileAccess()
         scheduleNextRefresh()
     }
 
@@ -294,11 +296,12 @@ final class WallpaperMonitor {
     ) -> [Screen] {
         displays.map { display in
             let wallpaper = snapshot.wallpapers[display.id]
+            // Files the app may not read still count: macOS's wallpaper process has them open.
             // A check that started just before a Move to Trash can still report the old path.
             var current = picks[display.id].map { URL(fileURLWithPath: $0) }
-                .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+                .flatMap { FileAccess.mayExist($0.path) ? $0 : nil }
             if current == nil, case .image(let url)? = wallpaper?.kind,
-               FileManager.default.fileExists(atPath: url.path) {
+               FileAccess.mayExist(url.path) {
                 current = url
             }
             return Screen(id: display.id, name: display.name, wallpaper: wallpaper, current: current)
@@ -326,17 +329,19 @@ final class WallpaperMonitor {
             switch screen.wallpaper?.kind {
             case .folder(let url)?:
                 lines.append("  Folder: \(url.path) (changes \(screen.wallpaper?.shuffleDescription ?? "on an unknown schedule"))")
-                switch FolderAccess.check(url) {
-                case .readable: lines.append("  Folder access: allowed")
-                case .denied: lines.append("  Folder access: DENIED by macOS")
-                case .unavailable(let reason): lines.append("  Folder access: can't open the folder (\(reason))")
-                }
             case .image(let url)?:
                 lines.append("  Single picture: \(url.path)")
             case .other(let provider)?:
                 lines.append("  Other wallpaper: \(provider)")
             case nil:
                 lines.append("  Not found in settings")
+            }
+            if let url = screen.wallpaper?.fileURL {
+                switch FileAccess.check(url) {
+                case .readable: lines.append("  File access: allowed")
+                case .denied: lines.append("  File access: DENIED by macOS")
+                case .unavailable(let reason): lines.append("  File access: can't open it (\(reason))")
+                }
             }
             lines.append("  Current picture: \(screen.current?.path ?? "not found")")
             let entries = store?.diagnostics(forDisplay: screen.id) ?? []

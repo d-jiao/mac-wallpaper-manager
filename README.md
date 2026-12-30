@@ -63,7 +63,7 @@ Because these details aren't documented, a future macOS update could change them
 If a screen shows the wrong picture, or "Finding the current picture…" for a long time, run:
 
 ```bash
-open -n -W --stdout /tmp/wm-status.txt --stderr /tmp/wm-status.txt -a "/Applications/Wallpaper Manager.app" --args --status; cat /tmp/wm-status.txt
+rm -f /tmp/wm-status.txt; open -n -W --stdout /tmp/wm-status.txt --stderr /tmp/wm-status.txt -a "/Applications/Wallpaper Manager.app" --args --status; sleep 1; cat /tmp/wm-status.txt
 ```
 
 It prints each display's folder, whether the app may read it, the picture the app detects, the wallpaper settings entries it
@@ -74,8 +74,10 @@ instead of the app's, so a permission problem doesn't show up.
 
 If the menu says "macOS isn't letting this app read the folder", choose **Allow Access in System
 Settings…** and turn on Wallpaper Manager's access. If it's missing there or already on, the
-permission may belong to an earlier build. For a folder on an external drive, quit the app, run
-this, then open the app again and choose Allow:
+permission may belong to an earlier build. Until then the menu still names the picture on screen,
+but there's no preview and Move to Trash is unavailable. For a folder on an external drive, quit the app, run
+this, then open the app again and choose Allow (for a network drive, use
+`SystemPolicyNetworkVolumes`):
 
 ```bash
 tccutil reset SystemPolicyRemovableVolumes io.github.d-jiao.WallpaperManager
